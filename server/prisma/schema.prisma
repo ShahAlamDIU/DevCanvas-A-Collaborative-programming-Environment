@@ -1,0 +1,99 @@
+generator client {
+    provider = "prisma-client-js"
+}
+
+datasource db {
+    provider = "postgresql"
+    url      = env("DATABASE_URL")
+}
+
+enum Role {
+    OWNER
+    EDITOR
+    VIEWER
+}
+
+model User {
+    id           String   @id @default(cuid())
+    email        String   @unique
+    passwordHash String
+    name         String
+    createdAt    DateTime @default(now())
+    updatedAt    DateTime @updatedAt
+
+    ownedWorkspaces Workspace[]       @relation("WorkspaceOwner")
+    memberships     WorkspaceMember[]
+    versions        FileVersion[]
+    comments        Comment[]
+}
+
+model Workspace {
+    id          String   @id @default(cuid())
+    name        String
+    description String?
+    ownerId     String
+    createdAt   DateTime @default(now())
+    updatedAt   DateTime @updatedAt
+
+    owner   User              @relation("WorkspaceOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+    members WorkspaceMember[]
+    files   File[]
+}
+
+model WorkspaceMember {
+    id          String   @id @default(cuid())
+    userId      String
+    workspaceId String
+    role        Role     @default(VIEWER)
+    createdAt   DateTime @default(now())
+
+    user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+    workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+    @@unique([userId, workspaceId])
+}
+
+model File {
+    id          String   @id @default(cuid())
+    name        String
+    path        String   @default("")
+    workspaceId String
+    createdAt   DateTime @default(now())
+    updatedAt   DateTime @updatedAt
+
+    workspace Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+    versions  FileVersion[]
+    comments  Comment[]
+}
+
+model FileVersion {
+    id            String   @id @default(cuid())
+    fileId        String
+    versionNumber Int
+    content       String
+    patch         String?
+    commitMessage String?
+    authorId      String
+    createdAt     DateTime @default(now())
+
+    file   File @relation(fields: [fileId], references: [id], onDelete: Cascade)
+    author User @relation(fields: [authorId], references: [id])
+
+    @@unique([fileId, versionNumber])
+}
+
+model Comment {
+    id        String   @id @default(cuid())
+    text      String
+    lineStart Int?
+    lineEnd   Int?
+    fileId    String
+    authorId  String
+    parentId  String?
+    createdAt DateTime @default(now())
+
+    file    File      @relation(fields: [fileId], references: [id], onDelete: Cascade)
+    author  User      @relation(fields: [authorId], references: [id])
+    parent  Comment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+    replies Comment[] @relation("CommentReplies")
+}
